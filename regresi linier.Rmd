@@ -1,0 +1,222 @@
+---
+title: "pss"
+author: "Berlian Mumtajmia Lahudin"
+date: "2025-04-12"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+# Simulasi Analisis Regresi untuk Prediksi Mahasiswa Mengikuti Pelatihan Soft Skills
+# Berdasarkan Tujuan Karir dan Variabel Lainnya
+
+### Set seed untuk reproduksibilitas
+```{r}
+set.seed(123)
+```
+
+### Membuat dataset simulasi dengan 50 mahasiswa
+```{r}
+n <- 50
+```
+
+### Membuat 3 variabel numerik (interval/rasio)
+```{r}
+ipk <- round(runif(n, min = 2.0, max = 4.0), 2)  # IPK (2.0-4.0)
+jam_pengembangan_diri <- round(runif(n, min = 0, max = 20))  # Jam per minggu
+jumlah_pelatihan_sebelumnya <- rpois(n, lambda = 2)  # Jumlah pelatihan yang pernah diikuti
+```
+
+### Membuat 2 variabel kategorikal
+### Jenis tujuan karir: manajerial, teknis, sosial, kreatif
+```{r}
+jenis_tujuan_karir <- sample(c("manajerial", "teknis", "sosial", "kreatif"), n, replace = TRUE, 
+                            prob = c(0.3, 0.3, 0.2, 0.2))
+```
+
+### Keinginan bekerja di luar negeri: ya/tidak
+```{r}
+keinginan_luar_negeri <- sample(c("ya", "tidak"), n, replace = TRUE, prob = c(0.4, 0.6))
+```
+
+## Membuat variabel respons (1 = ikut pelatihan soft skills, 0 = tidak ikut)
+## Membuat model yang realistis: mahasiswa dengan IPK tinggi, jam pengembangan diri banyak,
+## dan tujuan karir manajerial/sosial lebih cenderung ikut pelatihan soft skills
+
+### Konversi faktor kategori ke numerik untuk model
+```{r}
+karir_num <- as.numeric(factor(jenis_tujuan_karir, 
+                              levels = c("teknis", "kreatif", "manajerial", "sosial")))
+luar_negeri_num <- ifelse(keinginan_luar_negeri == "ya", 1, 0)
+```
+
+# Membuat probabilitas mengikuti pelatihan
+```{r}
+prob <- 0.2 + 0.2 * scale(ipk) + 0.15 * scale(jam_pengembangan_diri) + 
+        0.1 * scale(jumlah_pelatihan_sebelumnya) + 0.25 * (karir_num/4) + 0.1 * luar_negeri_num
+```
+
+# Memastikan probabilitas berada dalam rentang [0,1]
+```{r}
+prob <- pmin(pmax(prob, 0), 1)
+```
+
+# Membuat variabel respons biner
+```{r}
+mengikuti_pelatihan <- rbinom(n, size = 1, prob = prob)
+```
+
+# Menyusun dataset lengkap
+```{r}
+data_mahasiswa <- data.frame(
+  mengikuti_pelatihan = mengikuti_pelatihan,
+  ipk = ipk,
+  jam_pengembangan_diri = jam_pengembangan_diri,
+  jumlah_pelatihan_sebelumnya = jumlah_pelatihan_sebelumnya,
+  jenis_tujuan_karir = factor(jenis_tujuan_karir),
+  keinginan_luar_negeri = factor(keinginan_luar_negeri)
+)
+```
+
+# Melihat 10 baris pertama data
+```{r}
+head(data_mahasiswa, 10)
+```
+
+# Statistik deskriptif
+```{r}
+summary(data_mahasiswa)
+```
+
+# Tabel kontingensi untuk melihat hubungan antara tujuan karir dan mengikuti pelatihan
+```{r}
+table(data_mahasiswa$jenis_tujuan_karir, data_mahasiswa$mengikuti_pelatihan)
+table(data_mahasiswa$keinginan_luar_negeri, data_mahasiswa$mengikuti_pelatihan)
+```
+
+# Visualisasi data - distribusi partisipasi berdasarkan tujuan karir
+```{r}
+par(mfrow=c(2,2))
+boxplot(ipk ~ mengikuti_pelatihan, data = data_mahasiswa, 
+        main = "IPK vs Partisipasi Pelatihan", xlab = "Mengikuti Pelatihan", ylab = "IPK")
+boxplot(jam_pengembangan_diri ~ mengikuti_pelatihan, data = data_mahasiswa, 
+        main = "Jam Pengembangan Diri vs Partisipasi", 
+        xlab = "Mengikuti Pelatihan", ylab = "Jam per Minggu")
+boxplot(jumlah_pelatihan_sebelumnya ~ mengikuti_pelatihan, data = data_mahasiswa, 
+        main = "Pelatihan Sebelumnya vs Partisipasi", 
+        xlab = "Mengikuti Pelatihan", ylab = "Jumlah Pelatihan")
+```
+
+# Membuat model regresi logistik karena respons adalah biner (0/1)
+```{r}
+model <- glm(mengikuti_pelatihan ~ ipk + jam_pengembangan_diri + 
+             jumlah_pelatihan_sebelumnya + jenis_tujuan_karir + keinginan_luar_negeri,
+             family = binomial(link = "logit"),
+             data = data_mahasiswa)
+```
+
+# Ringkasan hasil model
+```{r}
+summary(model)
+```
+
+# Odds ratio untuk interpretasi koefisien
+```{r}
+exp(coef(model))
+```
+
+# Confidence intervals untuk odds ratio
+```{r}
+exp(confint(model))
+```
+
+# Evaluasi model
+# Prediksi probabilitas
+```{r}
+prediksi_prob <- predict(model, type = "response")
+prediksi_kelas <- ifelse(prediksi_prob > 0.5, 1, 0)
+```
+
+# Confusion matrix
+```{r}
+tabel_klasifikasi <- table(Prediksi = prediksi_kelas, Aktual = data_mahasiswa$mengikuti_pelatihan)
+tabel_klasifikasi
+```
+
+# Akurasi
+```{r}
+akurasi <- sum(diag(tabel_klasifikasi)) / sum(tabel_klasifikasi)
+cat("Akurasi model:", round(akurasi * 100, 2), "%\n")
+```
+
+# Kurva ROC
+```{r}
+if (requireNamespace("pROC", quietly = TRUE)) {
+  library(pROC)
+  roc_curve <- roc(data_mahasiswa$mengikuti_pelatihan, prediksi_prob)
+  auc_value <- auc(roc_curve)
+  cat("Area Under Curve (AUC):", round(auc_value, 3), "\n")
+  plot(roc_curve, main = "Kurva ROC")
+} else {
+  cat("Package 'pROC' tidak terinstal. Instal dengan: install.packages('pROC')\n")
+}
+```
+# Contoh interpretasi model
+```{r}
+cat("\nInterpretasi Koefisien (Odds Ratio):\n")
+interpretasi <- data.frame(
+  Variabel = names(coef(model)),
+  Koefisien = coef(model),
+  Odds_Ratio = exp(coef(model)),
+  P_value = summary(model)$coefficients[, 4]
+)
+print(interpretasi)
+```
+
+# Contoh prediksi untuk mahasiswa baru
+```{r}
+contoh_mahasiswa <- data.frame(
+  ipk = 3.8,
+  jam_pengembangan_diri = 15,
+  jumlah_pelatihan_sebelumnya = 3,
+  jenis_tujuan_karir = factor("manajerial", levels = levels(data_mahasiswa$jenis_tujuan_karir)),
+  keinginan_luar_negeri = factor("ya", levels = levels(data_mahasiswa$keinginan_luar_negeri))
+)
+
+prob_prediksi <- predict(model, newdata = contoh_mahasiswa, type = "response")
+cat("\nProbabilitas mahasiswa contoh mengikuti pelatihan soft skills:", 
+    round(prob_prediksi * 100, 2), "%\n")
+```
+
+# Kesimpulan
+```{r}
+cat("\nKesimpulan:\n")
+cat("- Variabel yang paling berpengaruh pada keputusan mahasiswa mengikuti pelatihan soft skills adalah...\n")
+cat("- Mahasiswa dengan tujuan karir manajerial dan sosial cenderung lebih banyak mengikuti pelatihan soft skills\n")
+cat("- IPK dan jumlah jam yang dihabiskan untuk pengembangan diri juga menunjukkan hubungan positif\n")
+cat("- Keinginan bekerja di luar negeri tampaknya juga menjadi faktor pendorong\n")
+```
+
+# Menampilkan pengaruh tujuan karir (visualisasi tambahan)
+```{r}
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+library(ggplot2)
+
+# Menghitung persentase partisipasi per kategori tujuan karir
+  agg_data <- aggregate(mengikuti_pelatihan ~ jenis_tujuan_karir, 
+                       data = data_mahasiswa, mean)
+  agg_data$mengikuti_pelatihan <- agg_data$mengikuti_pelatihan * 100
+# Plot
+  ggplot(agg_data, aes(x = jenis_tujuan_karir, y = mengikuti_pelatihan)) +
+    geom_bar(stat = "identity", fill = "steelblue") +
+    labs(title = "Persentase Partisipasi Pelatihan berdasarkan Tujuan Karir",
+         x = "Jenis Tujuan Karir", 
+         y = "Persentase Mengikuti Pelatihan (%)") +
+    theme_minimal()
+} else {
+  cat("Package 'ggplot2' tidak terinstal. Instal dengan: install.packages('ggplot2')\n")
+}
+```
