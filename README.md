@@ -66,10 +66,8 @@ Seed diset `set.seed(123)` sehingga hasil dapat direproduksi.
 - [ ] Menambah validasi (train/test split atau k-fold cross-validation).
 - [ ] Menambah uji kelayakan model (LR test, Hosmer-Lemeshow) dan pengecekan multikolinearitas (VIF).
 
-## Lisensi
 
-Tentukan lisensi sesuai kebutuhan (misalnya MIT).
 
 ## Penulis
 
-[Isi nama kamu]
+Berlian Mumtajmia Lahudin
